@@ -7,6 +7,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, ListToolsResult
 
 from backend_manager import BackendManager
+from rbac import is_allowed, load_policy
 from router import build_routes
 
 
@@ -37,12 +38,27 @@ async def on_call_tool(ctx, params) -> CallToolResult:
     return await client.call_tool(original, params.arguments or {})
 
 
-class DebugHeaders:
+class RBACMiddleware:
+    def __init__(self, policy: dict):
+        self.policy = policy
+
     async def __call__(self, ctx, call_next):
-        request = ctx.request
-        user = request.headers.get("x-consumer-username") if request is not None else None
-        print(f"[debug] method={ctx.method} user={user}", flush=True)
-        return await call_next(ctx)
+        user = ctx.request.headers.get("x-consumer-username") if ctx.request is not None else None
+
+        if ctx.method == "tools/call":
+            name = (ctx.params or {}).get("name", "")
+            if not is_allowed(self.policy, user, name):
+                print(f"[rbac] deny user={user} tool={name}", flush=True)
+                # Same error as a nonexistent tool, so callers can't probe what exists.
+                raise MCPError(INVALID_PARAMS, f"Unknown tool: {name}")
+
+        result = await call_next(ctx)
+
+        # The SDK has already serialized the handler's result into a dict at this point.
+        if ctx.method == "tools/list" and isinstance(result, dict):
+            visible = [t for t in result.get("tools", []) if is_allowed(self.policy, user, t["name"])]
+            result = {**result, "tools": visible}
+        return result
 
 
 server = Server(
@@ -51,7 +67,7 @@ server = Server(
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
 )
-server.middleware.append(DebugHeaders())
+server.middleware.append(RBACMiddleware(load_policy(os.environ.get("GATEWAY_CONFIG", "config.yaml"))))
 
 if __name__ == "__main__":
     host = os.environ.get("GATEWAY_HOST", "127.0.0.1")

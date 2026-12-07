@@ -1,0 +1,7 @@
+roles:
+  calculator: ["calc__*"]
+  admin: ["*"]
+
+users:
+  mcp_alice: calculator
+  mcp_bob: admin

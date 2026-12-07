@@ -1,0 +1,61 @@
+apiVersion: apisix.apache.org/v2
+kind: ApisixRoute
+metadata:
+  name: mcp-gateway
+  namespace: mcp
+spec:
+  ingressClassName: apisix
+  http:
+    - name: mcp
+      match:
+        paths:
+          - /mcp
+      backends:
+        - serviceName: mcp-gateway
+          servicePort: 8000
+      timeout:
+        connect: 5s
+        read: 60s
+        send: 60s
+      plugins:
+        - name: key-auth
+          enable: true
+          config:
+            hide_credentials: true
+        - name: limit-count
+          enable: true
+          config:
+            count: 10
+            time_window: 60
+            key_type: var
+            key: consumer_name
+            rejected_code: 429
+        - name: proxy-buffering
+          enable: true
+          config:
+            disable_proxy_buffering: true
+---
+apiVersion: apisix.apache.org/v2
+kind: ApisixConsumer
+metadata:
+  name: alice
+  namespace: mcp
+spec:
+  ingressClassName: apisix
+  authParameter:
+    keyAuth:
+      # The key lives in a Secret created outside this repo (see README).
+      secretRef:
+        name: alice-key
+---
+apiVersion: apisix.apache.org/v2
+kind: ApisixConsumer
+metadata:
+  name: bob
+  namespace: mcp
+spec:
+  ingressClassName: apisix
+  authParameter:
+    keyAuth:
+      secretRef:
+        name: bob-key
