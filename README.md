@@ -1,0 +1,73 @@
+# mini-mcp-gateway
+
+A small MCP gateway. AI apps connect to one endpoint and get the tools of several MCP servers behind it.
+
+```
+AI app ──apikey──> APISIX ──X-Consumer-Username──> MCP gateway ──stdio──> calc server
+                   (auth, rate limit)              (routing, RBAC)        time server
+```
+
+- **APISIX** checks the API key, rate-limits each user, and removes the key before passing the request on.
+- **MCP gateway** merges the tools of all backend MCP servers, decides which tools each user can see and call, and forwards calls.
+
+## What it does
+
+- Merges tools from all backends and prefixes them with the backend name: `calc__add`, `time__get_time`
+- Routes each call back to the right backend with the original tool name
+- Skips a backend that fails to start; the others keep working
+- Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
+- Runs on Kubernetes (kind) behind APISIX
+
+## Run locally
+
+```bash
+uv sync
+uv run main.py
+```
+
+Connect any MCP client (for example `npx @modelcontextprotocol/inspector`) to `http://127.0.0.1:8000/mcp` using Streamable HTTP.
+Add the header `X-Consumer-Username: mcp_bob` to see all tools. Without it you see none.
+
+## Run on kind with APISIX
+
+```bash
+kind create cluster --name mcp
+docker build -t mini-mcp-gateway:dev .
+kind load docker-image mini-mcp-gateway:dev --name mcp
+kubectl apply -f k8s/gateway.yaml
+
+helm repo add apisix https://apache.github.io/apisix-helm-chart && helm repo update
+helm install apisix apisix/apisix --version 3.1.0 \
+  --namespace ingress-apisix --create-namespace \
+  --set apisix.deployment.role_traditional.config_provider=yaml \
+  --set etcd.enabled=false \
+  --set ingress-controller.enabled=true \
+  --set ingress-controller.config.provider.type=apisix-standalone \
+  --set ingress-controller.apisix.adminService.namespace=ingress-apisix
+
+kubectl create secret generic alice-key -n mcp --from-literal=key=<pick-a-key>
+kubectl create secret generic bob-key -n mcp --from-literal=key=<pick-another-key>
+kubectl apply -f k8s/apisix-route.yaml
+
+kubectl port-forward -n ingress-apisix svc/apisix-gateway 9080:80
+```
+
+Connect to `http://127.0.0.1:9080/mcp` with the header `apikey: <alice's key>`:
+
+| User | Role | Can use |
+|---|---|---|
+| alice | calculator | `calc__*` |
+| bob | admin | everything |
+
+No key or a wrong key gets `401`. More than 10 requests a minute gets `429`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `main.py` | The MCP gateway: HTTP server, tool routing, RBAC middleware |
+| `backend_manager.py` | Starts the backend MCP servers and keeps the connections open |
+| `router.py` | Builds the merged tool list and the routing table |
+| `rbac.py`, `config.yaml` | Roles and who can use which tools |
+| `servers/` | Two example backend MCP servers |
+| `k8s/` | Kubernetes and APISIX config |
