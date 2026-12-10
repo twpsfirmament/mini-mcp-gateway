@@ -7,7 +7,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
-COPY main.py backend_manager.py router.py rbac.py config.yaml ./
+COPY main.py backend_manager.py router.py rbac.py observability.py config.yaml ./
 COPY servers/ ./servers/
 
 ENV GATEWAY_HOST=0.0.0.0 \

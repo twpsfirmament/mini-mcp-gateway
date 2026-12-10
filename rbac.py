@@ -1,6 +1,12 @@
 from fnmatch import fnmatchcase
 
 import yaml
+from mcp.shared.exceptions import MCPError
+
+
+class AccessDenied(MCPError):
+    # Subclassing keeps the wire error identical to an unknown tool; only our logs can tell them apart.
+    pass
 
 
 def load_policy(path: str) -> dict:

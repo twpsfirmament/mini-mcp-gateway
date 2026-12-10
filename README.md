@@ -16,7 +16,9 @@ AI app ──apikey──> APISIX ──X-Consumer-Username──> MCP gateway �
 - Routes each call back to the right backend with the original tool name
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
+- One JSON log line per request: who, which tool, how long, and the result. Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
+- Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
 
 ## Run locally
 
@@ -35,6 +37,7 @@ kind create cluster --name mcp
 docker build -t mini-mcp-gateway:dev .
 kind load docker-image mini-mcp-gateway:dev --name mcp
 kubectl apply -f k8s/gateway.yaml
+kubectl apply -f k8s/networkpolicy.yaml
 
 helm repo add apisix https://apache.github.io/apisix-helm-chart && helm repo update
 helm install apisix apisix/apisix --version 3.1.0 \
@@ -69,5 +72,6 @@ No key or a wrong key gets `401`. More than 10 requests a minute gets `429`.
 | `backend_manager.py` | Starts the backend MCP servers and keeps the connections open |
 | `router.py` | Builds the merged tool list and the routing table |
 | `rbac.py`, `config.yaml` | Roles and who can use which tools |
+| `observability.py` | Request log middleware |
 | `servers/` | Two example backend MCP servers |
 | `k8s/` | Kubernetes and APISIX config |

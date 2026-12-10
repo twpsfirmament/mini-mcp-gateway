@@ -7,7 +7,8 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, ListToolsResult
 
 from backend_manager import BackendManager
-from rbac import is_allowed, load_policy
+from observability import LogMiddleware
+from rbac import AccessDenied, is_allowed, load_policy
 from router import build_routes
 
 
@@ -48,9 +49,8 @@ class RBACMiddleware:
         if ctx.method == "tools/call":
             name = (ctx.params or {}).get("name", "")
             if not is_allowed(self.policy, user, name):
-                print(f"[rbac] deny user={user} tool={name}", flush=True)
                 # Same error as a nonexistent tool, so callers can't probe what exists.
-                raise MCPError(INVALID_PARAMS, f"Unknown tool: {name}")
+                raise AccessDenied(INVALID_PARAMS, f"Unknown tool: {name}")
 
         result = await call_next(ctx)
 
@@ -67,6 +67,7 @@ server = Server(
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
 )
+server.middleware.append(LogMiddleware())
 server.middleware.append(RBACMiddleware(load_policy(os.environ.get("GATEWAY_CONFIG", "config.yaml"))))
 
 if __name__ == "__main__":
