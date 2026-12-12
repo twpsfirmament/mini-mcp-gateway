@@ -1,3 +1,11 @@
+backends:
+  calc:
+    command: python
+    args: ["servers/calc_server.py"]
+  time:
+    command: python
+    args: ["servers/time_server.py"]
+
 roles:
   calculator: ["calc__*"]
   admin: ["*"]

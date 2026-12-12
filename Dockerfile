@@ -7,11 +7,16 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
-COPY main.py backend_manager.py router.py rbac.py observability.py config.yaml ./
+COPY main.py backend_manager.py router.py rbac.py observability.py ./
 COPY servers/ ./servers/
 
-ENV GATEWAY_HOST=0.0.0.0 \
-    GATEWAY_PORT=8000
+# config.yaml is mounted from a ConfigMap, not baked into the image.
+# PATH lets "command: python" in config.yaml resolve to the venv's interpreter.
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    GATEWAY_HOST=0.0.0.0 \
+    GATEWAY_PORT=8000 \
+    GATEWAY_CONFIG=/etc/mini-mcp-gateway/config.yaml
 EXPOSE 8000
 
 # Run python directly so the gateway is PID 1 and receives SIGTERM.

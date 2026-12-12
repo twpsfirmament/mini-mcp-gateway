@@ -2,23 +2,27 @@ import os
 from contextlib import asynccontextmanager
 
 import uvicorn
+import yaml
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, REQUEST_TIMEOUT, CallToolResult, ListToolsResult, TextContent
 
 from backend_manager import BackendManager
 from observability import LogMiddleware
-from rbac import AccessDenied, is_allowed, load_policy
+from rbac import AccessDenied, is_allowed
 from router import build_routes
 
 # Below APISIX's 60s read timeout, so the gateway gives up first and can still log the call.
 TOOL_TIMEOUT_SECONDS = 30
 
+with open(os.environ.get("GATEWAY_CONFIG", "config.yaml"), encoding="utf-8") as f:
+    CONFIG = yaml.safe_load(f)
+
 
 @asynccontextmanager
 async def lifespan(server: Server):
     print("[lifespan] start", flush=True)
-    manager = BackendManager()
+    manager = BackendManager(CONFIG["backends"])
     try:
         await manager.start()
         merged, routes = build_routes(manager.tools)
@@ -87,7 +91,7 @@ server = Server(
 # Outside LogMiddleware, so the log still sees the raw timeout error.
 server.middleware.append(TimeoutAsToolError())
 server.middleware.append(LogMiddleware())
-server.middleware.append(RBACMiddleware(load_policy(os.environ.get("GATEWAY_CONFIG", "config.yaml"))))
+server.middleware.append(RBACMiddleware(CONFIG))
 
 if __name__ == "__main__":
     host = os.environ.get("GATEWAY_HOST", "127.0.0.1")

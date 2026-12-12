@@ -38,6 +38,7 @@ kind create cluster --name mcp
 docker build -t mini-mcp-gateway:dev .
 kind load docker-image mini-mcp-gateway:dev --name mcp
 kubectl apply -f k8s/gateway.yaml
+kubectl create configmap mcp-gateway-config -n mcp --from-file=config.yaml
 kubectl apply -f k8s/networkpolicy.yaml
 
 helm repo add apisix https://apache.github.io/apisix-helm-chart && helm repo update
@@ -65,6 +66,13 @@ Connect to `http://127.0.0.1:9080/mcp` with the header `apikey: <alice's key>`:
 
 No key or a wrong key gets `401`. More than 10 requests a minute gets `429`.
 
+To change `config.yaml` on kind without rebuilding the image:
+
+```bash
+kubectl create configmap mcp-gateway-config -n mcp --from-file=config.yaml --dry-run=client -o yaml | kubectl apply -f -
+kubectl rollout restart deploy/mcp-gateway -n mcp
+```
+
 ## Files
 
 | File | What it is |
@@ -72,7 +80,8 @@ No key or a wrong key gets `401`. More than 10 requests a minute gets `429`.
 | `main.py` | The MCP gateway: HTTP server, tool routing, RBAC middleware |
 | `backend_manager.py` | Starts the backend MCP servers and keeps the connections open |
 | `router.py` | Builds the merged tool list and the routing table |
-| `rbac.py`, `config.yaml` | Roles and who can use which tools |
+| `config.yaml` | Backend MCP servers to start, roles, and who can use which tools. On kind it is mounted from a ConfigMap |
+| `rbac.py` | Checks a user's role against a tool name |
 | `observability.py` | Request log middleware |
 | `servers/` | Two example backend MCP servers |
 | `k8s/` | Kubernetes and APISIX config |

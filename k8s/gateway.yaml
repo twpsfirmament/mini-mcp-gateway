@@ -24,6 +24,10 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mini-mcp-gateway
+              readOnly: true
           readinessProbe:
             tcpSocket:
               port: 8000
@@ -39,6 +43,11 @@ spec:
               memory: 128Mi
             limits:
               memory: 256Mi
+      volumes:
+        - name: config
+          configMap:
+            # Created from the repo's config.yaml (see README), so there is one source of truth.
+            name: mcp-gateway-config
 ---
 apiVersion: v1
 kind: Service
