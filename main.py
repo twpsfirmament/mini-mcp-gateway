@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 import uvicorn
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
-from mcp_types import INVALID_PARAMS, CallToolResult, ListToolsResult
+from mcp_types import INVALID_PARAMS, REQUEST_TIMEOUT, CallToolResult, ListToolsResult, TextContent
 
 from backend_manager import BackendManager
 from observability import LogMiddleware
 from rbac import AccessDenied, is_allowed, load_policy
 from router import build_routes
+
+# Below APISIX's 60s read timeout, so the gateway gives up first and can still log the call.
+TOOL_TIMEOUT_SECONDS = 30
 
 
 @asynccontextmanager
@@ -36,7 +39,21 @@ async def on_call_tool(ctx, params) -> CallToolResult:
 
     backend, original = routes[params.name]
     client = ctx.lifespan_context["manager"].clients[backend]
-    return await client.call_tool(original, params.arguments or {})
+    return await client.call_tool(original, params.arguments or {}, read_timeout_seconds=TOOL_TIMEOUT_SECONDS)
+
+
+class TimeoutAsToolError:
+    async def __call__(self, ctx, call_next):
+        try:
+            return await call_next(ctx)
+        except MCPError as e:
+            if ctx.method != "tools/call" or e.code != REQUEST_TIMEOUT:
+                raise
+            # Returned as a tool error, not a protocol error, so the model sees it and can decide to retry.
+            name = (ctx.params or {}).get("name", "")
+            text = f"Tool {name} timed out after {TOOL_TIMEOUT_SECONDS}s"
+            result = CallToolResult(content=[TextContent(text=text)], is_error=True)
+            return result.model_dump(by_alias=True, mode="json", exclude_none=True)
 
 
 class RBACMiddleware:
@@ -67,6 +84,8 @@ server = Server(
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
 )
+# Outside LogMiddleware, so the log still sees the raw timeout error.
+server.middleware.append(TimeoutAsToolError())
 server.middleware.append(LogMiddleware())
 server.middleware.append(RBACMiddleware(load_policy(os.environ.get("GATEWAY_CONFIG", "config.yaml"))))
 

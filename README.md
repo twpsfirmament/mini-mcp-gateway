@@ -16,7 +16,8 @@ AI app ──apikey──> APISIX ──X-Consumer-Username──> MCP gateway �
 - Routes each call back to the right backend with the original tool name
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
-- One JSON log line per request: who, which tool, how long, and the result. Only argument names are logged, never values
+- Per-call timeout (30s): a backend that hangs returns a tool error the model can read, instead of leaving the caller waiting
+- One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
 - Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
 

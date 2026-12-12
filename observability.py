@@ -2,7 +2,9 @@ import json
 import time
 from datetime import datetime, timezone
 
+import anyio
 from mcp.shared.exceptions import MCPError
+from mcp_types import REQUEST_TIMEOUT
 
 from rbac import AccessDenied
 
@@ -39,8 +41,12 @@ class LogMiddleware:
             entry["outcome"] = "denied"
             raise
         except MCPError as e:
-            entry["outcome"] = "error"
+            entry["outcome"] = "timeout" if e.code == REQUEST_TIMEOUT else "error"
             entry["error_code"] = e.code
+            raise
+        except anyio.get_cancelled_exc_class():
+            # The client disconnected (or APISIX timed out first), so the SDK cancelled the call.
+            entry["outcome"] = "cancelled"
             raise
         except Exception:
             entry["outcome"] = "error"
