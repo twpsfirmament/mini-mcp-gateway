@@ -6,3 +6,6 @@ __pycache__/
 # Local-only notes
 CLAUDE.md
 study/
+
+# Generated certificates and keys
+certs/

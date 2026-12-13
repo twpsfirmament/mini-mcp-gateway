@@ -18,4 +18,4 @@ spec:
             matchLabels:
               app.kubernetes.io/name: apisix
       ports:
-        - port: 8000
+        - port: 8443

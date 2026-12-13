@@ -1,3 +1,20 @@
+# Named after the Service it configures.
+apiVersion: apisix.apache.org/v2
+kind: ApisixUpstream
+metadata:
+  name: mcp-gateway
+  namespace: mcp
+spec:
+  ingressClassName: apisix
+  scheme: https
+  # APISIX checks the gateway's certificate against this name, and the gateway's Host check must allow it.
+  passHost: rewrite
+  upstreamHost: mcp-gateway.mcp.svc
+  # Client certificate APISIX presents to the gateway's mTLS sidecar (created outside this repo, see README).
+  tlsSecret:
+    name: apisix-client
+    namespace: mcp
+---
 apiVersion: apisix.apache.org/v2
 kind: ApisixRoute
 metadata:
@@ -12,7 +29,7 @@ spec:
           - /mcp
       backends:
         - serviceName: mcp-gateway
-          servicePort: 8000
+          servicePort: 8443
       timeout:
         connect: 5s
         read: 60s
@@ -30,10 +47,6 @@ spec:
             key_type: var
             key: consumer_name
             rejected_code: 429
-        - name: proxy-buffering
-          enable: true
-          config:
-            disable_proxy_buffering: true
 ---
 apiVersion: apisix.apache.org/v2
 kind: ApisixConsumer

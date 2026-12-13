@@ -22,32 +22,71 @@ spec:
         - name: gateway
           image: mini-mcp-gateway:dev
           imagePullPolicy: IfNotPresent
-          ports:
-            - containerPort: 8000
+          env:
+            # Only the sidecar can reach the gateway; nothing outside the Pod can skip mTLS.
+            - name: GATEWAY_HOST
+              value: 127.0.0.1
+            - name: GATEWAY_ALLOWED_HOSTS
+              value: mcp-gateway.mcp.svc
           volumeMounts:
             - name: config
               mountPath: /etc/mini-mcp-gateway
               readOnly: true
-          readinessProbe:
-            tcpSocket:
-              port: 8000
-            periodSeconds: 5
-          livenessProbe:
-            tcpSocket:
-              port: 8000
-            initialDelaySeconds: 10
-            periodSeconds: 10
           resources:
             requests:
               cpu: 100m
               memory: 128Mi
             limits:
               memory: 256Mi
+        - name: mtls
+          image: ghostunnel/ghostunnel:v1.11.5
+          imagePullPolicy: IfNotPresent
+          args:
+            - server
+            - --listen=0.0.0.0:8443
+            - --target=127.0.0.1:8000
+            - --cert=/etc/mtls/cert/tls.crt
+            - --key=/etc/mtls/cert/tls.key
+            - --cacert=/etc/mtls/ca/ca.crt
+            - --allow-cn=apisix
+            # TCP probes connect without a certificate; don't log them as failed handshakes.
+            - --quiet=handshake-errs
+          ports:
+            - containerPort: 8443
+          volumeMounts:
+            - name: cert
+              mountPath: /etc/mtls/cert
+              readOnly: true
+            - name: ca
+              mountPath: /etc/mtls/ca
+              readOnly: true
+          # The kubelet can't reach the gateway on 127.0.0.1, so probes go through the sidecar's port.
+          readinessProbe:
+            tcpSocket:
+              port: 8443
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 8443
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
       volumes:
         - name: config
           configMap:
             # Created from the repo's config.yaml (see README), so there is one source of truth.
             name: mcp-gateway-config
+        - name: cert
+          secret:
+            secretName: gateway-tls
+        - name: ca
+          secret:
+            secretName: mtls-ca
 ---
 apiVersion: v1
 kind: Service
@@ -59,5 +98,6 @@ spec:
   selector:
     app: mcp-gateway
   ports:
-    - port: 8000
-      targetPort: 8000
+    - name: https
+      port: 8443
+      targetPort: 8443

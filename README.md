@@ -3,11 +3,13 @@
 A small MCP gateway. AI apps connect to one endpoint and get the tools of several MCP servers behind it.
 
 ```
-AI app ──apikey──> APISIX ──X-Consumer-Username──> MCP gateway ──stdio──> calc server
-                   (auth, rate limit)              (routing, RBAC)        time server
+AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio──> calc server
+                   (auth,              (routing, RBAC)      time server
+                    rate limit)
 ```
 
 - **APISIX** checks the API key, rate-limits each user, and removes the key before passing the request on.
+- **APISIX and the MCP gateway check each other's certificates (mTLS)**, so the user name APISIX passes on in `X-Consumer-Username` can be trusted.
 - **MCP gateway** merges the tools of all backend MCP servers, decides which tools each user can see and call, and forwards calls.
 
 ## What it does
@@ -20,6 +22,7 @@ AI app ──apikey──> APISIX ──X-Consumer-Username──> MCP gateway �
 - One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
 - Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
+- mTLS between APISIX and the gateway: a [ghostunnel](https://github.com/ghostunnel/ghostunnel) sidecar only lets in clients with the `apisix` certificate, and APISIX only talks to a gateway whose certificate is signed by our CA. The gateway itself listens on `127.0.0.1`, so nothing can skip the sidecar
 
 ## Run locally
 
@@ -37,13 +40,24 @@ Add the header `X-Consumer-Username: mcp_bob` to see all tools. Without it you s
 kind create cluster --name mcp
 docker build -t mini-mcp-gateway:dev .
 kind load docker-image mini-mcp-gateway:dev --name mcp
-kubectl apply -f k8s/gateway.yaml
+
+# Certificates for mTLS (written to certs/, which git ignores). ca.key stays on your machine.
+./scripts/gen-certs.sh
+kubectl create namespace mcp
+kubectl create namespace ingress-apisix
+kubectl create secret tls gateway-tls -n mcp --cert=certs/gateway.crt --key=certs/gateway.key
+kubectl create secret generic mtls-ca -n mcp --from-file=ca.crt=certs/ca.crt
+kubectl create secret tls apisix-client -n mcp --cert=certs/apisix.crt --key=certs/apisix.key
+kubectl create secret generic upstream-ca -n ingress-apisix --from-file=ca.crt=certs/ca.crt
+
 kubectl create configmap mcp-gateway-config -n mcp --from-file=config.yaml
+kubectl apply -f k8s/gateway.yaml
 kubectl apply -f k8s/networkpolicy.yaml
 
 helm repo add apisix https://apache.github.io/apisix-helm-chart && helm repo update
 helm install apisix apisix/apisix --version 3.1.0 \
-  --namespace ingress-apisix --create-namespace \
+  --namespace ingress-apisix \
+  -f k8s/apisix-values.yaml \
   --set apisix.deployment.role_traditional.config_provider=yaml \
   --set etcd.enabled=false \
   --set ingress-controller.enabled=true \
@@ -84,4 +98,6 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 | `rbac.py` | Checks a user's role against a tool name |
 | `observability.py` | Request log middleware |
 | `servers/` | Two example backend MCP servers |
-| `k8s/` | Kubernetes and APISIX config |
+| `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |
+| `scripts/gen-certs.sh` | Creates the CA and the two certificates for mTLS |
+| `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |

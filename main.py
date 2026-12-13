@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 import yaml
 from mcp.server.lowlevel import Server
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, REQUEST_TIMEOUT, CallToolResult, ListToolsResult, TextContent
 
@@ -96,5 +97,13 @@ server.middleware.append(RBACMiddleware(CONFIG))
 if __name__ == "__main__":
     host = os.environ.get("GATEWAY_HOST", "127.0.0.1")
     port = int(os.environ.get("GATEWAY_PORT", "8000"))
-    # The SDK decides whether to enable DNS rebinding protection from this host value.
-    uvicorn.run(server.streamable_http_app(host=host), host=host, port=port)
+    # Binding to localhost turns on the SDK's Host check. Behind the mTLS sidecar, APISIX sends the
+    # name on our certificate as Host, so that name has to be allowed on top of the SDK's localhost defaults.
+    extra_hosts = [h for h in os.environ.get("GATEWAY_ALLOWED_HOSTS", "").split(",") if h]
+    security = None
+    if extra_hosts:
+        security = TransportSecuritySettings(
+            allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", *extra_hosts],
+            allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
+        )
+    uvicorn.run(server.streamable_http_app(host=host, transport_security=security), host=host, port=port)
