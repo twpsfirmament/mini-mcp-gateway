@@ -1,0 +1,35 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6-apisix
+  namespace: loadtest
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: k6
+          image: grafana/k6:2.4.0
+          imagePullPolicy: IfNotPresent
+          args: ["run", "/scripts/calc_add.js"]
+          env:
+            - name: TARGET_URL
+              value: http://apisix-gateway.ingress-apisix.svc.cluster.local/mcp
+            - name: VUS
+              value: "1"
+            - name: DURATION
+              value: 30s
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  # A copy of alice's key; Secrets can't be read across namespaces.
+                  name: k6-key
+                  key: key
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+      volumes:
+        - name: script
+          configMap:
+            name: k6-script
