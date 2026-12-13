@@ -11,6 +11,7 @@ from mcp_types import INVALID_PARAMS, REQUEST_TIMEOUT, CallToolResult, ListTools
 from backend_manager import BackendManager
 from observability import LogMiddleware
 from rbac import AccessDenied, is_allowed
+from secrets_scan import SecretBlocked, find_secrets
 from router import build_routes
 
 # Below APISIX's 60s read timeout, so the gateway gives up first and can still log the call.
@@ -47,18 +48,20 @@ async def on_call_tool(ctx, params) -> CallToolResult:
     return await client.call_tool(original, params.arguments or {}, read_timeout_seconds=TOOL_TIMEOUT_SECONDS)
 
 
-class TimeoutAsToolError:
+class ToolErrorResult:
     async def __call__(self, ctx, call_next):
         try:
             return await call_next(ctx)
+        except SecretBlocked as e:
+            text = e.message
         except MCPError as e:
             if ctx.method != "tools/call" or e.code != REQUEST_TIMEOUT:
                 raise
-            # Returned as a tool error, not a protocol error, so the model sees it and can decide to retry.
             name = (ctx.params or {}).get("name", "")
             text = f"Tool {name} timed out after {TOOL_TIMEOUT_SECONDS}s"
-            result = CallToolResult(content=[TextContent(text=text)], is_error=True)
-            return result.model_dump(by_alias=True, mode="json", exclude_none=True)
+        # Returned as a tool error, not a protocol error, so the model sees why and can adjust or retry.
+        result = CallToolResult(content=[TextContent(text=text)], is_error=True)
+        return result.model_dump(by_alias=True, mode="json", exclude_none=True)
 
 
 class RBACMiddleware:
@@ -83,16 +86,35 @@ class RBACMiddleware:
         return result
 
 
+class SecretBlockMiddleware:
+    async def __call__(self, ctx, call_next):
+        if ctx.method != "tools/call":
+            return await call_next(ctx)
+
+        found = find_secrets((ctx.params or {}).get("arguments") or {}, "arguments")
+        if found:
+            raise SecretBlocked("arguments", found)
+
+        result = await call_next(ctx)
+
+        found = find_secrets(result, "result")
+        if found:
+            raise SecretBlocked("result", found)
+        return result
+
+
 server = Server(
     "mini-mcp-gateway",
     lifespan=lifespan,
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
 )
-# Outside LogMiddleware, so the log still sees the raw timeout error.
-server.middleware.append(TimeoutAsToolError())
+# Outside LogMiddleware, so the log still sees the raw timeout or secret-block error.
+server.middleware.append(ToolErrorResult())
 server.middleware.append(LogMiddleware())
 server.middleware.append(RBACMiddleware(CONFIG))
+# Innermost: only calls RBAC allowed get scanned, and the scan wraps the forward itself.
+server.middleware.append(SecretBlockMiddleware())
 
 if __name__ == "__main__":
     host = os.environ.get("GATEWAY_HOST", "127.0.0.1")

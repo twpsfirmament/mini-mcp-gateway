@@ -19,7 +19,8 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
 - Per-call timeout (30s): a backend that hangs returns a tool error the model can read, instead of leaving the caller waiting
-- One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
+- Secret blocking: tool arguments and results are scanned for things shaped like credentials (this gateway's own `mcpgw_` API keys, GitHub, AWS and Slack tokens, private keys). A call with a secret in its arguments is never forwarded; a result with one is withheld. Either way the model gets a tool error saying what kind of secret was found and where, never the secret itself
+- One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `secret_blocked`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
 - Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
 - mTLS between APISIX and the gateway: a [ghostunnel](https://github.com/ghostunnel/ghostunnel) sidecar only lets in clients with the `apisix` certificate, and APISIX only talks to a gateway whose certificate is signed by our CA. The gateway itself listens on `127.0.0.1`, so nothing can skip the sidecar
@@ -64,8 +65,10 @@ helm install apisix apisix/apisix --version 3.1.0 \
   --set ingress-controller.config.provider.type=apisix-standalone \
   --set ingress-controller.apisix.adminService.namespace=ingress-apisix
 
-kubectl create secret generic alice-key -n mcp --from-literal=key=<pick-a-key>
-kubectl create secret generic bob-key -n mcp --from-literal=key=<pick-another-key>
+# API keys start with mcpgw_ so the gateway can spot them in tool arguments without knowing their values.
+for u in alice bob; do
+  kubectl create secret generic $u-key -n mcp --from-literal=key="mcpgw_$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+done
 kubectl apply -f k8s/apisix-route.yaml
 
 kubectl port-forward -n ingress-apisix svc/apisix-gateway 9080:80
@@ -96,6 +99,7 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 | `router.py` | Builds the merged tool list and the routing table |
 | `config.yaml` | Backend MCP servers to start, roles, and who can use which tools. On kind it is mounted from a ConfigMap |
 | `rbac.py` | Checks a user's role against a tool name |
+| `secrets_scan.py` | Finds credential-shaped strings in tool arguments and results |
 | `observability.py` | Request log middleware |
 | `servers/` | Two example backend MCP servers |
 | `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |

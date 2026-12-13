@@ -7,6 +7,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import REQUEST_TIMEOUT
 
 from rbac import AccessDenied
+from secrets_scan import SecretBlocked
 
 
 class LogMiddleware:
@@ -39,6 +40,12 @@ class LogMiddleware:
             result = await call_next(ctx)
         except AccessDenied:
             entry["outcome"] = "denied"
+            raise
+        except SecretBlocked as e:
+            entry["outcome"] = "secret_blocked"
+            # Where and what kind only, never the value.
+            entry["secret_in"] = e.where
+            entry["secrets"] = [{"location": loc, "kind": kind} for loc, kind in e.findings]
             raise
         except MCPError as e:
             entry["outcome"] = "timeout" if e.code == REQUEST_TIMEOUT else "error"

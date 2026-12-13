@@ -7,7 +7,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
-COPY main.py backend_manager.py router.py rbac.py observability.py ./
+COPY main.py backend_manager.py router.py rbac.py observability.py secrets_scan.py ./
 COPY servers/ ./servers/
 
 # config.yaml is mounted from a ConfigMap, not baked into the image.
