@@ -24,6 +24,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 - Runs on Kubernetes (kind) behind APISIX
 - Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
 - mTLS between APISIX and the gateway: a [ghostunnel](https://github.com/ghostunnel/ghostunnel) sidecar only lets in clients with the `apisix` certificate, and APISIX only talks to a gateway whose certificate is signed by our CA. The gateway itself listens on `127.0.0.1`, so nothing can skip the sidecar
+- Rejects requests from browsers on kind (any request with an `Origin` header gets `403`), which blocks DNS rebinding attacks. Locally, pages on `localhost` such as the MCP Inspector are still allowed
 - Health checks: the gateway has a `/health` endpoint, and Kubernetes restarts it if it hangs. It doesn't check the backends, so one dead backend doesn't take the others down with it
 
 ## Run locally

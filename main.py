@@ -134,7 +134,8 @@ if __name__ == "__main__":
     if extra_hosts:
         security = TransportSecuritySettings(
             allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", *extra_hosts],
-            allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
+            # Only browsers send Origin, and no browser should be talking to the deployed gateway.
+            allowed_origins=[],
         )
     app = server.streamable_http_app(
         host=host, transport_security=security, custom_starlette_routes=[Route("/health", health)]
