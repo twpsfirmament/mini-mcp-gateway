@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380" role="img" aria-label="Requests per second for calc__add on kind, by path and load">
+<style>
+svg{--bg:#ffffff;--t1:#1f2328;--t2:#59636e;--grid:#d1d9e0;--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a}
+@media (prefers-color-scheme: dark){svg{--bg:#0d1117;--t1:#f0f6fc;--t2:#9198a1;--grid:#3d444d;--s1:#3987e5;--s2:#d95926;--s3:#199e70}}
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.t1{fill:var(--t1)}.t2{fill:var(--t2)}.s1{fill:var(--s1)}.s2{fill:var(--s2)}.s3{fill:var(--s3)}
+</style>
+<rect width="720" height="380" rx="6" fill="var(--bg)"/>
+<text x="64" y="28" class="t1" font-size="16" font-weight="600">Requests per second, calc__add (higher is better)</text>
+<rect x="64" y="44" width="12" height="12" rx="2" class="s1"/>
+<text x="82" y="54.5" class="t2" font-size="13">Direct to gateway</text>
+<rect x="226.4" y="44" width="12" height="12" rx="2" class="s2"/>
+<text x="244.4" y="54.5" class="t2" font-size="13">Through APISIX</text>
+<rect x="367.20000000000005" y="44" width="12" height="12" rx="2" class="s3"/>
+<text x="385.20000000000005" y="54.5" class="t2" font-size="13">Through APISIX + mTLS</text>
+<line x1="64" x2="696" y1="324.0" y2="324.0" stroke="var(--grid)" stroke-width="1"/>
+<text x="56" y="328.0" class="t2" font-size="12" text-anchor="end">0</text>
+<line x1="64" x2="696" y1="274.8" y2="274.8" stroke="var(--grid)" stroke-width="1"/>
+<text x="56" y="278.8" class="t2" font-size="12" text-anchor="end">250</text>
+<line x1="64" x2="696" y1="225.6" y2="225.6" stroke="var(--grid)" stroke-width="1"/>
+<text x="56" y="229.6" class="t2" font-size="12" text-anchor="end">500</text>
+<line x1="64" x2="696" y1="176.4" y2="176.4" stroke="var(--grid)" stroke-width="1"/>
+<text x="56" y="180.4" class="t2" font-size="12" text-anchor="end">750</text>
+<line x1="64" x2="696" y1="127.2" y2="127.2" stroke="var(--grid)" stroke-width="1"/>
+<text x="56" y="131.2" class="t2" font-size="12" text-anchor="end">1,000</text>
+<line x1="64" x2="696" y1="78.0" y2="78.0" stroke="var(--grid)" stroke-width="1"/>
+<text x="56" y="82.0" class="t2" font-size="12" text-anchor="end">1,250</text>
+<path class="s1" d="M124.0,324.0 V210.1 Q124.0,206.1 128.0,206.1 H184.0 Q188.0,206.1 188.0,210.1 V324.0 Z"><title>Direct to gateway, 1 VU: 599 req/s</title></path>
+<text x="156.0" y="200.1" class="t1" font-size="12" text-anchor="middle">599</text>
+<path class="s2" d="M190.0,324.0 V229.0 Q190.0,225.0 194.0,225.0 H250.0 Q254.0,225.0 254.0,229.0 V324.0 Z"><title>Through APISIX, 1 VU: 503 req/s</title></path>
+<text x="222.0" y="219.0" class="t1" font-size="12" text-anchor="middle">503</text>
+<path class="s3" d="M256.0,324.0 V259.7 Q256.0,255.7 260.0,255.7 H316.0 Q320.0,255.7 320.0,259.7 V324.0 Z"><title>Through APISIX + mTLS, 1 VU: 347 req/s</title></path>
+<text x="288.0" y="249.7" class="t1" font-size="12" text-anchor="middle">347</text>
+<text x="222.0" y="346" class="t1" font-size="13" font-weight="600" text-anchor="middle">1 VU</text>
+<path class="s1" d="M440.0,324.0 V113.7 Q440.0,109.7 444.0,109.7 H500.0 Q504.0,109.7 504.0,113.7 V324.0 Z"><title>Direct to gateway, 10 VU: 1089 req/s</title></path>
+<text x="472.0" y="103.7" class="t1" font-size="12" text-anchor="middle">1,089</text>
+<path class="s2" d="M506.0,324.0 V137.9 Q506.0,133.9 510.0,133.9 H566.0 Q570.0,133.9 570.0,137.9 V324.0 Z"><title>Through APISIX, 10 VU: 966 req/s</title></path>
+<text x="538.0" y="127.9" class="t1" font-size="12" text-anchor="middle">966</text>
+<path class="s3" d="M572.0,324.0 V146.0 Q572.0,142.0 576.0,142.0 H632.0 Q636.0,142.0 636.0,146.0 V324.0 Z"><title>Through APISIX + mTLS, 10 VU: 925 req/s</title></path>
+<text x="604.0" y="136.0" class="t1" font-size="12" text-anchor="middle">925</text>
+<text x="538.0" y="346" class="t1" font-size="13" font-weight="600" text-anchor="middle">10 VU</text>
+<line x1="64" x2="696" y1="324.0" y2="324.0" stroke="var(--t2)" stroke-width="1"/>
+<text x="64" y="370" class="t2" font-size="11">Single-node kind, 8 CPUs, k6 in the same cluster, 30 s per run. mTLS bars are the median of 3 runs.</text>
+</svg>

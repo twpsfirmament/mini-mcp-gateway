@@ -92,6 +92,22 @@ kubectl create configmap mcp-gateway-config -n mcp --from-file=config.yaml --dry
 kubectl rollout restart deploy/mcp-gateway -n mcp
 ```
 
+## Load test
+
+k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending its next request as soon as the last one returns.
+
+![Requests per second by path and load](docs/k6-rps.svg)
+
+| Path | 1 VU: req/s, avg, p95 | 10 VU: req/s, avg, p95 |
+|---|---|---|
+| Direct to gateway | 599, 1.60 ms, 2.01 ms | 1089, 9.12 ms, 11.81 ms |
+| Through APISIX | 503, 1.91 ms, 2.75 ms | 966, 10.27 ms, 14.02 ms |
+| Through APISIX + mTLS | 347, 2.76 ms, 5.09 ms | 925, 10.71 ms, 15.36 ms |
+
+- At 1 VU nothing waits in a queue, so each layer's cost shows up directly: APISIX adds about 0.3 ms per request and the mTLS sidecar about 0.85 ms.
+- At 10 VU throughput levels off around 1,000 req/s, most likely because the gateway is a single Python process. The extra hops run on other CPU cores, so they barely lower throughput.
+- Measured on single-node kind (8 CPUs) with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. The direct path was measured before the mTLS sidecar was added; the gateway now only listens on `127.0.0.1`, so that path no longer exists.
+
 ## Files
 
 | File | What it is |
@@ -107,3 +123,4 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 | `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |
 | `scripts/gen-certs.sh` | Creates the CA and the two certificates for mTLS |
 | `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |
+| `docs/` | Load test chart |
