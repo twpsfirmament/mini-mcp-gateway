@@ -5,6 +5,9 @@ backends:
   time:
     command: python
     args: ["servers/time_server.py"]
+  fetch:
+    command: python
+    args: ["-m", "mcp_server_fetch"]
 
 roles:
   calculator: ["calc__*"]

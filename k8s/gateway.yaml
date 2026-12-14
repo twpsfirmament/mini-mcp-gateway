@@ -18,6 +18,8 @@ spec:
       labels:
         app: mcp-gateway
     spec:
+      # Nothing here calls the Kubernetes API, and third-party backends run in this Pod.
+      automountServiceAccountToken: false
       containers:
         - name: gateway
           image: mini-mcp-gateway:dev
@@ -32,12 +34,14 @@ spec:
             - name: config
               mountPath: /etc/mini-mcp-gateway
               readOnly: true
+          # Every backend is its own Python process in this container (about 75Mi each, fetch about 100Mi),
+          # so one backend's memory can get the whole gateway OOM-killed.
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 320Mi
             limits:
-              memory: 256Mi
+              memory: 512Mi
         - name: mtls
           image: ghostunnel/ghostunnel:v1.11.5
           imagePullPolicy: IfNotPresent

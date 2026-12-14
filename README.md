@@ -4,8 +4,8 @@ A small MCP gateway. AI apps connect to one endpoint and get the tools of severa
 
 ```
 AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio──> calc server
-                   (auth,              (routing, RBAC)      time server
-                    rate limit)
+                   (auth,              (routing, RBAC,      time server
+                    rate limit)         secret blocking)    fetch server (official)
 ```
 
 - **APISIX** checks the API key, rate-limits each user, and removes the key before passing the request on.
@@ -14,7 +14,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 
 ## What it does
 
-- Merges tools from all backends and prefixes them with the backend name: `calc__add`, `time__get_time`
+- Merges tools from all backends and prefixes them with the backend name: `calc__add`, `time__get_time`, `fetch__fetch`
 - Routes each call back to the right backend with the original tool name
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
@@ -79,7 +79,7 @@ Connect to `http://127.0.0.1:9080/mcp` with the header `apikey: <alice's key>`:
 | User | Role | Can use |
 |---|---|---|
 | alice | calculator | `calc__*` |
-| bob | admin | everything |
+| bob | admin | everything, including `fetch__fetch` |
 
 No key or a wrong key gets `401`. More than 10 requests a minute gets `429`.
 
@@ -101,7 +101,7 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 | `rbac.py` | Checks a user's role against a tool name |
 | `secrets_scan.py` | Finds credential-shaped strings in tool arguments and results |
 | `observability.py` | Request log middleware |
-| `servers/` | Two example backend MCP servers |
+| `servers/` | Two small backend MCP servers written for testing (calc, time). The third backend is the official [fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch), installed as a Python dependency |
 | `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |
 | `scripts/gen-certs.sh` | Creates the CA and the two certificates for mTLS |
 | `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |
