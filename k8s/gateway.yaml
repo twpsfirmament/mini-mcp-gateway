@@ -34,6 +34,21 @@ spec:
             - name: config
               mountPath: /etc/mini-mcp-gateway
               readOnly: true
+          # exec, because the kubelet can't reach 127.0.0.1. Probing from this container means a hung
+          # gateway restarts this container, not the sidecar.
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Looser than readiness: a busy gateway should stop taking traffic, not get restarted.
+          livenessProbe:
+            exec:
+              command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
           # Every backend is its own Python process in this container (about 75Mi each, fetch about 100Mi),
           # so one backend's memory can get the whole gateway OOM-killed.
           resources:
@@ -53,10 +68,12 @@ spec:
             - --key=/etc/mtls/cert/tls.key
             - --cacert=/etc/mtls/ca/ca.crt
             - --allow-cn=apisix
-            # TCP probes connect without a certificate; don't log them as failed handshakes.
-            - --quiet=handshake-errs
+            # Probes can't present a client cert, so they get a separate plain-HTTP port.
+            # It only reports health; the NetworkPolicy keeps other Pods off it.
+            - --status=http://0.0.0.0:9000
           ports:
             - containerPort: 8443
+            - containerPort: 9000
           volumeMounts:
             - name: cert
               mountPath: /etc/mtls/cert
@@ -64,14 +81,15 @@ spec:
             - name: ca
               mountPath: /etc/mtls/ca
               readOnly: true
-          # The kubelet can't reach the gateway on 127.0.0.1, so probes go through the sidecar's port.
           readinessProbe:
-            tcpSocket:
-              port: 8443
+            httpGet:
+              path: /_status
+              port: 9000
             periodSeconds: 5
+          # Only the sidecar itself; /_status also checks the gateway, which would restart the wrong container.
           livenessProbe:
             tcpSocket:
-              port: 8443
+              port: 9000
             initialDelaySeconds: 10
             periodSeconds: 10
           resources:

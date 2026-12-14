@@ -7,6 +7,9 @@ from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, REQUEST_TIMEOUT, CallToolResult, ListToolsResult, TextContent
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from backend_manager import BackendManager
 from observability import LogMiddleware
@@ -32,6 +35,11 @@ async def lifespan(server: Server):
     finally:
         await manager.close()
         print("[lifespan] closed", flush=True)
+
+
+# Doesn't check backend MCP servers: one dead backend shouldn't take the whole gateway out of service.
+async def health(request: Request) -> JSONResponse:
+    return JSONResponse({"status": "ok"})
 
 
 async def on_list_tools(ctx, params) -> ListToolsResult:
@@ -128,4 +136,7 @@ if __name__ == "__main__":
             allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*", *extra_hosts],
             allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
         )
-    uvicorn.run(server.streamable_http_app(host=host, transport_security=security), host=host, port=port)
+    app = server.streamable_http_app(
+        host=host, transport_security=security, custom_starlette_routes=[Route("/health", health)]
+    )
+    uvicorn.run(app, host=host, port=port)
