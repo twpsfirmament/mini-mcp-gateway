@@ -3,6 +3,13 @@ from mcp_types import Tool
 SEP = "__"
 
 
+# Tool names may contain SEP, so backend names must not, or two public names could collide.
+def check_backend_names(names) -> None:
+    for name in names:
+        if SEP in name:
+            raise ValueError(f"backend name {name!r} must not contain {SEP!r}")
+
+
 def build_routes(
     tools_by_backend: dict[str, list[Tool]],
 ) -> tuple[list[Tool], dict[str, tuple[str, str]]]:

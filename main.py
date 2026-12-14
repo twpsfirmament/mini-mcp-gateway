@@ -15,13 +15,14 @@ from backend_manager import BackendManager
 from observability import LogMiddleware
 from rbac import AccessDenied, is_allowed
 from secrets_scan import SecretBlocked, find_secrets
-from router import build_routes
+from router import build_routes, check_backend_names
 
 # Below APISIX's 60s read timeout, so the gateway gives up first and can still log the call.
 TOOL_TIMEOUT_SECONDS = 30
 
 with open(os.environ.get("GATEWAY_CONFIG", "config.yaml"), encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f)
+check_backend_names(CONFIG["backends"])
 
 
 @asynccontextmanager
