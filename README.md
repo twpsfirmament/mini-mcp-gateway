@@ -17,6 +17,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 
 - Merges tools from all backends and prefixes them with the backend name: `calc__add`, `time__get_time`, `fetch__fetch`, `git__git_log`
 - Routes each call back to the right backend with the original tool name
+- Live tool list: when a backend announces a tool change (`subscriptions/listen`), the gateway re-reads that backend's tools, swaps in the new routes, and tells its own listening clients. Every backend is also re-read every 120s, which covers backends that can't announce changes (fetch, git); if a re-read fails the last known tools are kept
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
 - Per-call timeout (20s): a backend that hangs returns a tool error the model can read, instead of leaving the caller waiting
@@ -120,7 +121,8 @@ k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending 
 | `rbac.py` | Checks a user's role against a tool name |
 | `secrets_scan.py` | Finds credential-shaped strings in tool arguments and results |
 | `observability.py` | Request log middleware |
-| `servers/` | Two small backend MCP servers written for testing (calc, time). The other two backends are the official [fetch](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) and [git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) servers, installed as Python dependencies |
+| `tool_sync.py` | Keeps the tool list and routes current: listens for backend tool changes, re-reads every 120s, and notifies listening clients |
+| `servers/` | Two small backend MCP servers written for testing (calc, time; `time__add_tool` adds a tool at runtime to exercise live tool updates). The other two backends are the official [fetch](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) and [git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) servers, installed as Python dependencies |
 | `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |
 | `scripts/gen-certs.sh` | Creates the CA and the two certificates for mTLS |
 | `scripts/make-demo-repo.sh` | Creates `demo-repo/`, the only repository the git server may touch (`--repository`). Run it once before starting the gateway locally; the Docker image runs it at build time |

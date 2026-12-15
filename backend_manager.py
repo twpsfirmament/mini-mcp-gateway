@@ -1,5 +1,6 @@
 from contextlib import AsyncExitStack
 
+import anyio
 from mcp import Client, StdioServerParameters
 from mcp_types import Tool
 
@@ -24,6 +25,12 @@ class BackendManager:
 
         if not self.clients:
             print("[warn] no backend MCP server available")
+
+    async def refresh(self, name: str, timeout: float) -> None:
+        with anyio.fail_after(timeout):
+            # "refresh" skips the SDK's response cache, which could hand back the list we already have.
+            result = await self.clients[name].list_tools(cache_mode="refresh")
+        self.tools[name] = result.tools
 
     async def close(self):
         await self._stack.aclose()

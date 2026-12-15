@@ -1,9 +1,11 @@
 import os
 from contextlib import asynccontextmanager
 
+import anyio
 import uvicorn
 import yaml
 from mcp.server.lowlevel import Server
+from mcp.server.subscriptions import InMemorySubscriptionBus, ListenHandler
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, REQUEST_TIMEOUT, CallToolResult, ListToolsResult, TextContent
@@ -16,12 +18,17 @@ from observability import LogMiddleware
 from rbac import AccessDenied, is_allowed
 from secrets_scan import SecretBlocked, find_secrets
 from router import build_routes, check_backend_names
+from tool_sync import ToolSync
 
 # Below APISIX's 60s read timeout, so the gateway gives up first and can still log the call.
 TOOL_TIMEOUT_SECONDS = 20
 # Longer than the tool timeout so in-flight calls can finish, shorter than Kubernetes' 30s grace
 # period so lifespan cleanup still runs. Without a limit, uvicorn waits on open connections forever.
 SHUTDOWN_GRACE_SECONDS = 25
+# Backstop for backends that can't push tool changes (fetch) or a missed notification.
+TOOL_REFRESH_SECONDS = 120
+
+bus = InMemorySubscriptionBus()
 
 with open(os.environ.get("GATEWAY_CONFIG", "config.yaml"), encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f)
@@ -35,7 +42,12 @@ async def lifespan(server: Server):
     try:
         await manager.start()
         merged, routes = build_routes(manager.tools)
-        yield {"manager": manager, "merged": merged, "routes": routes}
+        state = {"manager": manager, "merged": merged, "routes": routes}
+        sync = ToolSync(manager, state, bus, timeout=TOOL_TIMEOUT_SECONDS, interval=TOOL_REFRESH_SECONDS)
+        async with anyio.create_task_group() as tg:
+            sync.start(tg)
+            yield state
+            tg.cancel_scope.cancel()
     finally:
         await manager.close()
         print("[lifespan] closed", flush=True)
@@ -120,6 +132,7 @@ server = Server(
     lifespan=lifespan,
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
+    on_subscriptions_listen=ListenHandler(bus),
 )
 # Outside LogMiddleware, so the log still sees the raw timeout or secret-block error.
 server.middleware.append(ToolErrorResult())

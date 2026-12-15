@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /
 COPY scripts/make-demo-repo.sh ./scripts/
 RUN sh scripts/make-demo-repo.sh demo-repo
 
-COPY main.py backend_manager.py router.py rbac.py observability.py secrets_scan.py ./
+COPY main.py backend_manager.py router.py rbac.py observability.py secrets_scan.py tool_sync.py ./
 COPY servers/ ./servers/
 
 # config.yaml is mounted from a ConfigMap, not baked into the image.

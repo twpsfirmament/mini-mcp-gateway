@@ -1,7 +1,7 @@
 from datetime import datetime
 
 import anyio
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 
 mcp = MCPServer("time")
 
@@ -18,6 +18,14 @@ async def sleep(seconds: float) -> str:
     # Async on purpose: sync tools run in a worker thread, which a cancel cannot interrupt.
     await anyio.sleep(seconds)
     return f"slept {seconds}s"
+
+
+@mcp.tool()
+async def add_tool(name: str, ctx: Context) -> str:
+    """Register a new tool at runtime and announce it. Used to test tools/list_changed."""
+    mcp.add_tool(lambda: f"hello from {name}", name=name, description="Added at runtime by add_tool.")
+    await ctx.notify_tools_changed()
+    return f"added {name}"
 
 
 if __name__ == "__main__":
