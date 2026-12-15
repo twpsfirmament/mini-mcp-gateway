@@ -18,7 +18,10 @@ from secrets_scan import SecretBlocked, find_secrets
 from router import build_routes, check_backend_names
 
 # Below APISIX's 60s read timeout, so the gateway gives up first and can still log the call.
-TOOL_TIMEOUT_SECONDS = 30
+TOOL_TIMEOUT_SECONDS = 20
+# Longer than the tool timeout so in-flight calls can finish, shorter than Kubernetes' 30s grace
+# period so lifespan cleanup still runs. Without a limit, uvicorn waits on open connections forever.
+SHUTDOWN_GRACE_SECONDS = 25
 
 with open(os.environ.get("GATEWAY_CONFIG", "config.yaml"), encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f)
@@ -141,4 +144,4 @@ if __name__ == "__main__":
     app = server.streamable_http_app(
         host=host, transport_security=security, custom_starlette_routes=[Route("/health", health)]
     )
-    uvicorn.run(app, host=host, port=port)
+    uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=SHUTDOWN_GRACE_SECONDS)

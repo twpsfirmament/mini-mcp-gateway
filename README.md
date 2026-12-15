@@ -19,7 +19,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 - Routes each call back to the right backend with the original tool name
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
-- Per-call timeout (30s): a backend that hangs returns a tool error the model can read, instead of leaving the caller waiting
+- Per-call timeout (20s): a backend that hangs returns a tool error the model can read, instead of leaving the caller waiting
 - Secret blocking: tool arguments and results are scanned for things shaped like credentials (this gateway's own `mcpgw_` API keys, GitHub, AWS and Slack tokens, private keys). A call with a secret in its arguments is never forwarded; a result with one is withheld. Either way the model gets a tool error saying what kind of secret was found and where, never the secret itself
 - One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `secret_blocked`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
