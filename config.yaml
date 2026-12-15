@@ -8,6 +8,9 @@ backends:
   fetch:
     command: python
     args: ["-m", "mcp_server_fetch"]
+  git:
+    command: python
+    args: ["-m", "mcp_server_git", "--repository", "demo-repo"]
 
 roles:
   calculator: ["calc__*"]

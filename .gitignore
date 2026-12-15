@@ -9,3 +9,6 @@ study/
 
 # Generated certificates and keys
 certs/
+
+# Built by scripts/make-demo-repo.sh
+demo-repo/

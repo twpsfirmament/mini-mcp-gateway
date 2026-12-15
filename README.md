@@ -6,6 +6,7 @@ A small MCP gateway. AI apps connect to one endpoint and get the tools of severa
 AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio──> calc server
                    (auth,              (routing, RBAC,      time server
                     rate limit)         secret blocking)    fetch server (official)
+                                                             git server (official)
 ```
 
 - **APISIX** checks the API key, rate-limits each user, and removes the key before passing the request on.
@@ -14,7 +15,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 
 ## What it does
 
-- Merges tools from all backends and prefixes them with the backend name: `calc__add`, `time__get_time`, `fetch__fetch`
+- Merges tools from all backends and prefixes them with the backend name: `calc__add`, `time__get_time`, `fetch__fetch`, `git__git_log`
 - Routes each call back to the right backend with the original tool name
 - Skips a backend that fails to start; the others keep working
 - Role-based access: each user only sees and calls the tools their role allows (`config.yaml`)
@@ -81,7 +82,7 @@ Connect to `http://127.0.0.1:9080/mcp` with the header `apikey: <alice's key>`:
 | User | Role | Can use |
 |---|---|---|
 | alice | calculator | `calc__*` |
-| bob | admin | everything, including `fetch__fetch` |
+| bob | admin | everything, including `fetch__fetch` and `git__git_commit` |
 
 No key or a wrong key gets `401`. More than 10 requests a minute gets `429`.
 
@@ -119,8 +120,9 @@ k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending 
 | `rbac.py` | Checks a user's role against a tool name |
 | `secrets_scan.py` | Finds credential-shaped strings in tool arguments and results |
 | `observability.py` | Request log middleware |
-| `servers/` | Two small backend MCP servers written for testing (calc, time). The third backend is the official [fetch server](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch), installed as a Python dependency |
+| `servers/` | Two small backend MCP servers written for testing (calc, time). The other two backends are the official [fetch](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) and [git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) servers, installed as Python dependencies |
 | `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |
 | `scripts/gen-certs.sh` | Creates the CA and the two certificates for mTLS |
+| `scripts/make-demo-repo.sh` | Creates `demo-repo/`, the only repository the git server may touch (`--repository`). Run it once before starting the gateway locally; the Docker image runs it at build time |
 | `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |
 | `docs/` | Load test chart |

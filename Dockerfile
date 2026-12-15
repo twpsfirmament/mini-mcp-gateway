@@ -7,6 +7,11 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
+# The git backend needs the git binary and a repository to be confined to.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+COPY scripts/make-demo-repo.sh ./scripts/
+RUN sh scripts/make-demo-repo.sh demo-repo
+
 COPY main.py backend_manager.py router.py rbac.py observability.py secrets_scan.py ./
 COPY servers/ ./servers/
 
