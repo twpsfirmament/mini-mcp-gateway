@@ -1,0 +1,29 @@
+# Envoy in front of the gateway refuses anything that isn't mTLS.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: mcp
+spec:
+  mtls:
+    mode: STRICT
+---
+# mTLS proves who is calling; this decides who may. Only APISIX's own service account gets in,
+# which is what lets the gateway trust X-Consumer-Username.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mcp-gateway-only-from-apisix
+  namespace: mcp
+spec:
+  selector:
+    matchLabels:
+      app: mcp-gateway
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ingress-apisix/sa/apisix-mesh"]
+      to:
+        - operation:
+            ports: ["8000"]

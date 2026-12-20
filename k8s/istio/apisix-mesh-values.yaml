@@ -1,0 +1,10 @@
+# Layered on top of the existing APISIX values (helm upgrade -f <current> -f this).
+serviceAccount:
+  # Its own identity, so the gateway's AuthorizationPolicy can name APISIX and nothing else.
+  create: true
+  name: apisix-mesh
+podLabels:
+  sidecar.istio.io/inject: "true"
+podAnnotations:
+  # Clients outside the mesh reach APISIX directly; only APISIX's outgoing calls go through Envoy.
+  traffic.sidecar.istio.io/includeInboundPorts: ""
