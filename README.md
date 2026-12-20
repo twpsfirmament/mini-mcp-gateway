@@ -95,21 +95,16 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 
 ## Load test
 
-k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending its next request as soon as the last one returns.
-
-![Requests per second by path and load](docs/k6-rps.svg)
+k6 calls `calc__add` in a loop through APISIX. VU is the number of virtual users, each sending its next request as soon as the last one returns.
 
 | Path | 1 VU: req/s, avg, p95 | 10 VU: req/s, avg, p95 |
 |---|---|---|
-| Direct to gateway | 599, 1.60 ms, 2.01 ms | 1089, 9.12 ms, 11.81 ms |
-| Through APISIX | 503, 1.91 ms, 2.75 ms | 966, 10.27 ms, 14.02 ms |
-| Through APISIX + mTLS (ghostunnel, earlier setup) | 347, 2.76 ms, 5.09 ms | 925, 10.71 ms, 15.36 ms |
-| Through APISIX + mTLS (Istio, current) | 317, 3.05 ms, 4.8 ms | 680 to 714, 13.9 to 14.6 ms, 20 to 22 ms |
+| Through APISIX, no mTLS | 419, 2.30 ms, 3.6 ms | 742, 13.4 ms, 20.0 ms |
+| Through APISIX + Istio mTLS | 317, 3.06 ms, 4.9 ms | 686, 14.5 ms, 21.6 ms |
 
-- At 1 VU nothing waits in a queue, so each layer's cost shows up directly: APISIX adds about 0.3 ms per request and the ghostunnel sidecar about 0.85 ms.
-- The Istio row was measured on a later day than the others, and numbers on this laptop shift from day to day, so its gap to the ghostunnel row is only a rough guide. The chart shows the earlier ghostunnel setup.
-- At 10 VU throughput levels off around 1,000 req/s, most likely because the gateway is a single Python process. The extra hops run on other CPU cores, so they barely lower throughput.
-- Measured on single-node kind (8 CPUs) with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. The direct path was measured before mTLS was added; the gateway now only accepts mTLS from APISIX, so that path no longer exists.
+- At 1 VU nothing waits in a queue, so the cost of each hop shows up directly: the two Istio sidecars add about 0.75 ms per request.
+- At 10 VU throughput levels off around 700 req/s, most likely because the gateway is a single Python process. Istio lowers it by about 8%.
+- Measured in one session on single-node kind (8 CPUs), with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. Order: Istio, then no mTLS, then Istio again. Each run lasted 30 seconds after a 60-second warm-up. The no-mTLS row averages two runs; the Istio row averages both Istio rounds (four runs). "No mTLS" is the same setup with the sidecars removed.
 
 ## Files
 
@@ -127,4 +122,3 @@ k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending 
 | `k8s/` | Kubernetes, Istio and APISIX config. `mesh-policy.yaml`: mTLS only, and only APISIX may call the gateway. `apisix-values.yaml`: puts APISIX in the mesh with its own service account. `istiod-values.yaml`: small resource requests for a laptop |
 | `scripts/make-demo-repo.sh` | Creates `demo-repo/`, the only repository the git server may touch (`--repository`). Run it once before starting the gateway locally; the Docker image runs it at build time |
 | `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |
-| `docs/` | Load test chart |
