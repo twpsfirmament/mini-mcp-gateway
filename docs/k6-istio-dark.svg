@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Istio mTLS vs no mTLS, through APISIX</title>
+<desc id="d">At 1 VU Istio mTLS serves 317 req/s vs 419 without mTLS (-24%) and adds 0.76 ms average latency (3.06 vs 2.30 ms). At 10 VU: 686 vs 742 req/s (-8%), 14.5 vs 13.4 ms (+1.1 ms).</desc>
+<rect width="760" height="330" fill="#1a1a19"/>
+<rect x="20" y="24" width="12" height="12" rx="3" fill="#3987e5"/>
+<text x="38" y="34" font-size="12" fill="#c3c2b7">No mTLS</text>
+<rect x="120" y="24" width="12" height="12" rx="3" fill="#d95926"/>
+<text x="138" y="34" font-size="12" fill="#c3c2b7">Istio sidecar mTLS</text>
+<text x="20" y="70" font-size="14" font-weight="600" fill="#f0efec">Requests per second (higher is better)</text>
+<line x1="64" x2="364" y1="286.0" y2="286.0" stroke="#2c2c2a" stroke-width="1"/>
+<text x="56" y="290.0" font-size="11" fill="#898781" text-anchor="end">0</text>
+<line x1="64" x2="364" y1="237.5" y2="237.5" stroke="#2c2c2a" stroke-width="1"/>
+<text x="56" y="241.5" font-size="11" fill="#898781" text-anchor="end">200</text>
+<line x1="64" x2="364" y1="189.0" y2="189.0" stroke="#2c2c2a" stroke-width="1"/>
+<text x="56" y="193.0" font-size="11" fill="#898781" text-anchor="end">400</text>
+<line x1="64" x2="364" y1="140.5" y2="140.5" stroke="#2c2c2a" stroke-width="1"/>
+<text x="56" y="144.5" font-size="11" fill="#898781" text-anchor="end">600</text>
+<line x1="64" x2="364" y1="92.0" y2="92.0" stroke="#2c2c2a" stroke-width="1"/>
+<text x="56" y="96.0" font-size="11" fill="#898781" text-anchor="end">800</text>
+<line x1="64" x2="364" y1="286" y2="286" stroke="#383835" stroke-width="1"/>
+<path d="M92.0,286.0 V188.4 Q92.0,184.4 96.0,184.4 H134.0 Q138.0,184.4 138.0,188.4 V286.0 Z" fill="#3987e5"><title>1 VU, no mTLS: 419</title></path>
+<path d="M140.0,286.0 V213.1 Q140.0,209.1 144.0,209.1 H182.0 Q186.0,209.1 186.0,213.1 V286.0 Z" fill="#d95926"><title>1 VU, Istio mTLS: 317</title></path>
+<text x="139.0" y="174.4" font-size="12" font-weight="600" fill="#f0efec" text-anchor="middle">−24%</text>
+<text x="139.0" y="306" font-size="12" fill="#c3c2b7" text-anchor="middle">1 VU</text>
+<path d="M242.0,286.0 V110.1 Q242.0,106.1 246.0,106.1 H284.0 Q288.0,106.1 288.0,110.1 V286.0 Z" fill="#3987e5"><title>10 VU, no mTLS: 742</title></path>
+<path d="M290.0,286.0 V123.6 Q290.0,119.6 294.0,119.6 H332.0 Q336.0,119.6 336.0,123.6 V286.0 Z" fill="#d95926"><title>10 VU, Istio mTLS: 686</title></path>
+<text x="289.0" y="96.1" font-size="12" font-weight="600" fill="#f0efec" text-anchor="middle">−8%</text>
+<text x="289.0" y="306" font-size="12" fill="#c3c2b7" text-anchor="middle">10 VU</text>
+<text x="400" y="70" font-size="14" font-weight="600" fill="#f0efec">Average latency, ms (lower is better)</text>
+<line x1="444" x2="744" y1="286.0" y2="286.0" stroke="#2c2c2a" stroke-width="1"/>
+<text x="436" y="290.0" font-size="11" fill="#898781" text-anchor="end">0</text>
+<line x1="444" x2="744" y1="237.5" y2="237.5" stroke="#2c2c2a" stroke-width="1"/>
+<text x="436" y="241.5" font-size="11" fill="#898781" text-anchor="end">4</text>
+<line x1="444" x2="744" y1="189.0" y2="189.0" stroke="#2c2c2a" stroke-width="1"/>
+<text x="436" y="193.0" font-size="11" fill="#898781" text-anchor="end">8</text>
+<line x1="444" x2="744" y1="140.5" y2="140.5" stroke="#2c2c2a" stroke-width="1"/>
+<text x="436" y="144.5" font-size="11" fill="#898781" text-anchor="end">12</text>
+<line x1="444" x2="744" y1="92.0" y2="92.0" stroke="#2c2c2a" stroke-width="1"/>
+<text x="436" y="96.0" font-size="11" fill="#898781" text-anchor="end">16</text>
+<line x1="444" x2="744" y1="286" y2="286" stroke="#383835" stroke-width="1"/>
+<path d="M472.0,286.0 V262.1 Q472.0,258.1 476.0,258.1 H514.0 Q518.0,258.1 518.0,262.1 V286.0 Z" fill="#3987e5"><title>1 VU, no mTLS: 2.3</title></path>
+<path d="M520.0,286.0 V252.9 Q520.0,248.9 524.0,248.9 H562.0 Q566.0,248.9 566.0,252.9 V286.0 Z" fill="#d95926"><title>1 VU, Istio mTLS: 3.06</title></path>
+<text x="519.0" y="238.9" font-size="12" font-weight="600" fill="#f0efec" text-anchor="middle">+0.76 ms</text>
+<text x="519.0" y="306" font-size="12" fill="#c3c2b7" text-anchor="middle">1 VU</text>
+<path d="M622.0,286.0 V127.5 Q622.0,123.5 626.0,123.5 H664.0 Q668.0,123.5 668.0,127.5 V286.0 Z" fill="#3987e5"><title>10 VU, no mTLS: 13.4</title></path>
+<path d="M670.0,286.0 V114.2 Q670.0,110.2 674.0,110.2 H712.0 Q716.0,110.2 716.0,114.2 V286.0 Z" fill="#d95926"><title>10 VU, Istio mTLS: 14.5</title></path>
+<text x="669.0" y="100.2" font-size="12" font-weight="600" fill="#f0efec" text-anchor="middle">+1.1 ms</text>
+<text x="669.0" y="306" font-size="12" fill="#c3c2b7" text-anchor="middle">10 VU</text>
+</svg>

@@ -97,12 +97,17 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 
 k6 calls `calc__add` in a loop through APISIX. VU is the number of virtual users, each sending its next request as soon as the last one returns.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/k6-istio-dark.svg">
+  <img alt="Istio mTLS vs no mTLS: at 1 VU, 24% fewer requests per second and 0.76 ms more average latency; at 10 VU, 8% fewer requests per second and 1.1 ms more" src="docs/k6-istio-light.svg">
+</picture>
+
 | Path | 1 VU: req/s, avg, p95 | 10 VU: req/s, avg, p95 |
 |---|---|---|
 | Through APISIX, no mTLS | 419, 2.30 ms, 3.6 ms | 742, 13.4 ms, 20.0 ms |
 | Through APISIX + Istio mTLS | 317, 3.06 ms, 4.9 ms | 686, 14.5 ms, 21.6 ms |
 
-- At 1 VU nothing waits in a queue, so the cost of each hop shows up directly: the two Istio sidecars add about 0.75 ms per request.
+- At 1 VU nothing waits in a queue, so the cost of each hop shows up directly: the two Istio sidecars add about 0.76 ms per request.
 - At 10 VU throughput levels off around 700 req/s, most likely because the gateway is a single Python process. Istio lowers it by about 8%.
 - Measured in one session on single-node kind (8 CPUs), with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. Order: Istio, then no mTLS, then Istio again. Each run lasted 30 seconds after a 60-second warm-up. The no-mTLS row averages two runs; the Istio row averages both Istio rounds (four runs). "No mTLS" is the same setup with the sidecars removed.
 
@@ -122,3 +127,4 @@ k6 calls `calc__add` in a loop through APISIX. VU is the number of virtual users
 | `k8s/` | Kubernetes, Istio and APISIX config. `mesh-policy.yaml`: mTLS only, and only APISIX may call the gateway. `apisix-values.yaml`: puts APISIX in the mesh with its own service account. `istiod-values.yaml`: small resource requests for a laptop |
 | `scripts/make-demo-repo.sh` | Creates `demo-repo/`, the only repository the git server may touch (`--repository`). Run it once before starting the gateway locally; the Docker image runs it at build time |
 | `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |
+| `docs/` | Load test charts (light and dark) |
