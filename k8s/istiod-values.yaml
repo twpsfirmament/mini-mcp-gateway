@@ -1,0 +1,14 @@
+# Small requests so istiod and the sidecars fit on a laptop kind cluster (measured: istiod ~100 MiB,
+# each sidecar ~40 MiB).
+pilot:
+  autoscaleEnabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+global:
+  proxy:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 40Mi

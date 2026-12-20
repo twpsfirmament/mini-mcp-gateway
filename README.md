@@ -10,7 +10,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 ```
 
 - **APISIX** checks the API key, rate-limits each user, and removes the key before passing the request on.
-- **APISIX and the MCP gateway check each other's certificates (mTLS)**, so the user name APISIX passes on in `X-Consumer-Username` can be trusted.
+- **APISIX and the MCP gateway talk over mTLS through Istio sidecars**, and only APISIX's identity may connect, so the user name APISIX passes on in `X-Consumer-Username` can be trusted.
 - **MCP gateway** merges the tools of all backend MCP servers, decides which tools each user can see and call, and forwards calls.
 
 ## What it does
@@ -25,7 +25,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 - One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `secret_blocked`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
 - Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
-- mTLS between APISIX and the gateway: a [ghostunnel](https://github.com/ghostunnel/ghostunnel) sidecar only lets in clients with the `apisix` certificate, and APISIX only talks to a gateway whose certificate is signed by our CA. The gateway itself listens on `127.0.0.1`, so nothing can skip the sidecar
+- mTLS between APISIX and the gateway with [Istio](https://istio.io) sidecars. Istio issues the certificates and renews them every 24h. The gateway only accepts mTLS (`PeerAuthentication` STRICT), and only APISIX's own service account may call it (`AuthorizationPolicy`). A Pod that fakes `X-Consumer-Username` gets its connection reset without a sidecar, or `403` with the wrong identity
 - Rejects requests from browsers on kind (any request with an `Origin` header gets `403`), which blocks DNS rebinding attacks. Locally, pages on `localhost` such as the MCP Inspector are still allowed
 - Health checks: the gateway has a `/health` endpoint, and Kubernetes restarts it if it hangs. It doesn't check the backends, so one dead backend doesn't take the others down with it
 
@@ -46,18 +46,17 @@ kind create cluster --name mcp
 docker build -t mini-mcp-gateway:dev .
 kind load docker-image mini-mcp-gateway:dev --name mcp
 
-# Certificates for mTLS (written to certs/, which git ignores). ca.key stays on your machine.
-./scripts/gen-certs.sh
+# Istio: its sidecars carry the mTLS between APISIX and the gateway
+helm repo add istio https://blob.istio.io/istio-release/charts && helm repo update
+helm install istio-base istio/base -n istio-system --create-namespace --version 1.32.2 --set defaultRevision=default
+helm install istiod istio/istiod -n istio-system --version 1.32.2 -f k8s/istiod-values.yaml --wait
+
 kubectl create namespace mcp
 kubectl create namespace ingress-apisix
-kubectl create secret tls gateway-tls -n mcp --cert=certs/gateway.crt --key=certs/gateway.key
-kubectl create secret generic mtls-ca -n mcp --from-file=ca.crt=certs/ca.crt
-kubectl create secret tls apisix-client -n mcp --cert=certs/apisix.crt --key=certs/apisix.key
-kubectl create secret generic upstream-ca -n ingress-apisix --from-file=ca.crt=certs/ca.crt
-
 kubectl create configmap mcp-gateway-config -n mcp --from-file=config.yaml
-kubectl apply -f k8s/gateway.yaml
+kubectl apply -f k8s/gateway.yaml   # also turns on sidecar injection for namespace mcp
 kubectl apply -f k8s/networkpolicy.yaml
+kubectl apply -f k8s/mesh-policy.yaml
 
 helm repo add apisix https://apache.github.io/apisix-helm-chart && helm repo update
 helm install apisix apisix/apisix --version 3.1.0 \
@@ -104,11 +103,13 @@ k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending 
 |---|---|---|
 | Direct to gateway | 599, 1.60 ms, 2.01 ms | 1089, 9.12 ms, 11.81 ms |
 | Through APISIX | 503, 1.91 ms, 2.75 ms | 966, 10.27 ms, 14.02 ms |
-| Through APISIX + mTLS | 347, 2.76 ms, 5.09 ms | 925, 10.71 ms, 15.36 ms |
+| Through APISIX + mTLS (ghostunnel, earlier setup) | 347, 2.76 ms, 5.09 ms | 925, 10.71 ms, 15.36 ms |
+| Through APISIX + mTLS (Istio, current) | 317, 3.05 ms, 4.8 ms | 680 to 714, 13.9 to 14.6 ms, 20 to 22 ms |
 
-- At 1 VU nothing waits in a queue, so each layer's cost shows up directly: APISIX adds about 0.3 ms per request and the mTLS sidecar about 0.85 ms.
+- At 1 VU nothing waits in a queue, so each layer's cost shows up directly: APISIX adds about 0.3 ms per request and the ghostunnel sidecar about 0.85 ms.
+- The Istio row was measured on a later day than the others, and numbers on this laptop shift from day to day, so its gap to the ghostunnel row is only a rough guide. The chart shows the earlier ghostunnel setup.
 - At 10 VU throughput levels off around 1,000 req/s, most likely because the gateway is a single Python process. The extra hops run on other CPU cores, so they barely lower throughput.
-- Measured on single-node kind (8 CPUs) with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. The direct path was measured before the mTLS sidecar was added; the gateway now only listens on `127.0.0.1`, so that path no longer exists.
+- Measured on single-node kind (8 CPUs) with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. The direct path was measured before mTLS was added; the gateway now only accepts mTLS from APISIX, so that path no longer exists.
 
 ## Files
 
@@ -123,8 +124,7 @@ k6 calls `calc__add` in a loop. VU is the number of virtual users, each sending 
 | `observability.py` | Request log middleware |
 | `tool_sync.py` | Keeps the tool list and routes current: listens for backend tool changes, re-reads every 120s, and notifies listening clients |
 | `servers/` | Two small backend MCP servers written for testing (calc, time; `time__add_tool` adds a tool at runtime to exercise live tool updates). The other two backends are the official [fetch](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch) and [git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) servers, installed as Python dependencies |
-| `k8s/` | Kubernetes and APISIX config (`apisix-values.yaml` turns on APISIX's check of the gateway certificate) |
-| `scripts/gen-certs.sh` | Creates the CA and the two certificates for mTLS |
+| `k8s/` | Kubernetes, Istio and APISIX config. `mesh-policy.yaml`: mTLS only, and only APISIX may call the gateway. `apisix-values.yaml`: puts APISIX in the mesh with its own service account. `istiod-values.yaml`: small resource requests for a laptop |
 | `scripts/make-demo-repo.sh` | Creates `demo-repo/`, the only repository the git server may touch (`--repository`). Run it once before starting the gateway locally; the Docker image runs it at build time |
 | `loadtest/` | k6 load test script and the Kubernetes Jobs that run it |
 | `docs/` | Load test chart |

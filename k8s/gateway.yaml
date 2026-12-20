@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: mcp
+  labels:
+    istio-injection: enabled
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -25,17 +27,17 @@ spec:
           image: mini-mcp-gateway:dev
           imagePullPolicy: IfNotPresent
           env:
-            # Only the sidecar can reach the gateway; nothing outside the Pod can skip mTLS.
+            # Since Istio 1.10 the sidecar forwards to the Pod IP, so 127.0.0.1 would be unreachable.
+            # STRICT mTLS still makes Envoy reject anything that isn't mTLS from APISIX.
             - name: GATEWAY_HOST
-              value: 127.0.0.1
+              value: 0.0.0.0
             - name: GATEWAY_ALLOWED_HOSTS
               value: mcp-gateway.mcp.svc
           volumeMounts:
             - name: config
               mountPath: /etc/mini-mcp-gateway
               readOnly: true
-          # exec, because the kubelet can't reach 127.0.0.1. Probing from this container means a hung
-          # gateway restarts this container, not the sidecar.
+          # exec, so a hung gateway restarts this container, not the sidecar.
           readinessProbe:
             exec:
               command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
@@ -57,58 +59,11 @@ spec:
               memory: 384Mi
             limits:
               memory: 512Mi
-        - name: mtls
-          image: ghostunnel/ghostunnel:v1.11.5
-          imagePullPolicy: IfNotPresent
-          args:
-            - server
-            - --listen=0.0.0.0:8443
-            - --target=127.0.0.1:8000
-            - --cert=/etc/mtls/cert/tls.crt
-            - --key=/etc/mtls/cert/tls.key
-            - --cacert=/etc/mtls/ca/ca.crt
-            - --allow-cn=apisix
-            # Probes can't present a client cert, so they get a separate plain-HTTP port.
-            # It only reports health; the NetworkPolicy keeps other Pods off it.
-            - --status=http://0.0.0.0:9000
-          ports:
-            - containerPort: 8443
-            - containerPort: 9000
-          volumeMounts:
-            - name: cert
-              mountPath: /etc/mtls/cert
-              readOnly: true
-            - name: ca
-              mountPath: /etc/mtls/ca
-              readOnly: true
-          readinessProbe:
-            httpGet:
-              path: /_status
-              port: 9000
-            periodSeconds: 5
-          # Only the sidecar itself; /_status also checks the gateway, which would restart the wrong container.
-          livenessProbe:
-            tcpSocket:
-              port: 9000
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          resources:
-            requests:
-              cpu: 50m
-              memory: 32Mi
-            limits:
-              memory: 64Mi
       volumes:
         - name: config
           configMap:
             # Created from the repo's config.yaml (see README), so there is one source of truth.
             name: mcp-gateway-config
-        - name: cert
-          secret:
-            secretName: gateway-tls
-        - name: ca
-          secret:
-            secretName: mtls-ca
 ---
 apiVersion: v1
 kind: Service
@@ -120,6 +75,6 @@ spec:
   selector:
     app: mcp-gateway
   ports:
-    - name: https
-      port: 8443
-      targetPort: 8443
+    - name: http
+      port: 8000
+      targetPort: 8000

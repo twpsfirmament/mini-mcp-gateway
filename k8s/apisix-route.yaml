@@ -6,14 +6,11 @@ metadata:
   namespace: mcp
 spec:
   ingressClassName: apisix
-  scheme: https
-  # APISIX checks the gateway's certificate against this name, and the gateway's Host check must allow it.
+  # Plain HTTP: APISIX's Envoy sidecar adds mTLS on the way out.
+  scheme: http
+  # The gateway's Host check must allow this name.
   passHost: rewrite
   upstreamHost: mcp-gateway.mcp.svc
-  # Client certificate APISIX presents to the gateway's mTLS sidecar (created outside this repo, see README).
-  tlsSecret:
-    name: apisix-client
-    namespace: mcp
 ---
 apiVersion: apisix.apache.org/v2
 kind: ApisixRoute
@@ -29,7 +26,9 @@ spec:
           - /mcp
       backends:
         - serviceName: mcp-gateway
-          servicePort: 8443
+          servicePort: 8000
+          # Send to the Service IP, not Pod IPs: Envoy only knows to use mTLS for a destination it recognizes as a mesh service.
+          resolveGranularity: service
       timeout:
         connect: 5s
         read: 60s

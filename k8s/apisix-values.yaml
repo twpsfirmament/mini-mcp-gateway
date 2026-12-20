@@ -1,13 +1,9 @@
-# Makes APISIX verify the gateway's certificate. The Ingress Controller only sends APISIX's
-# client certificate, so this half of mTLS is configured on APISIX itself.
-apisix:
-  ssl:
-    # The chart only sets the trusted CA when the HTTPS listener is enabled.
-    enabled: true
-    # Replaces the system CA bundle for upstream checks (created outside this repo, see README).
-    existingCASecret: upstream-ca
-    certCAFilename: ca.crt
-  nginx:
-    configurationSnippet:
-      httpSrv: |
-        proxy_ssl_verify on;
+serviceAccount:
+  # Its own identity, so the gateway's AuthorizationPolicy can name APISIX and nothing else.
+  create: true
+  name: apisix-mesh
+podLabels:
+  sidecar.istio.io/inject: "true"
+podAnnotations:
+  # Clients outside the mesh reach APISIX directly; only APISIX's outgoing calls go through Envoy.
+  traffic.sidecar.istio.io/includeInboundPorts: ""

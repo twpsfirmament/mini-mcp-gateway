@@ -144,8 +144,8 @@ server.middleware.append(SecretBlockMiddleware())
 if __name__ == "__main__":
     host = os.environ.get("GATEWAY_HOST", "127.0.0.1")
     port = int(os.environ.get("GATEWAY_PORT", "8000"))
-    # Binding to localhost turns on the SDK's Host check. Behind the mTLS sidecar, APISIX sends the
-    # name on our certificate as Host, so that name has to be allowed on top of the SDK's localhost defaults.
+    # The SDK only turns on its Host check by itself when bound to localhost. On kind the gateway binds
+    # to 0.0.0.0 for the Istio sidecar, so the check is set up here, also allowing the Host APISIX sends.
     extra_hosts = [h for h in os.environ.get("GATEWAY_ALLOWED_HOSTS", "").split(",") if h]
     security = None
     if extra_hosts:
