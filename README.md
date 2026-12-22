@@ -3,13 +3,13 @@
 A small MCP gateway. AI apps connect to one endpoint and get the tools of several MCP servers behind it.
 
 ```
-AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio──> calc server
+AI app ══HTTPS══> APISIX ══mTLS══> MCP gateway ──stdio──> calc server
                    (auth,              (routing, RBAC,      time server
                     rate limit)         secret blocking)    fetch server (official)
                                                              git server (official)
 ```
 
-- **APISIX** checks the API key, rate-limits each user, and removes the key before passing the request on.
+- **APISIX** accepts HTTPS only, checks the API key, rate-limits each user, and removes the key before passing the request on.
 - **APISIX and the MCP gateway talk over mTLS through Istio sidecars**, and only APISIX's identity may connect, so the user name APISIX passes on in `X-Consumer-Username` can be trusted.
 - **MCP gateway** merges the tools of all backend MCP servers, decides which tools each user can see and call, and forwards calls.
 
@@ -24,6 +24,7 @@ AI app ──apikey──> APISIX ══mTLS══> MCP gateway ──stdio─�
 - Secret blocking: tool arguments and results are scanned for things shaped like credentials (this gateway's own `mcpgw_` API keys, GitHub, AWS and Slack tokens, private keys). A call with a secret in its arguments is never forwarded; a result with one is withheld. Either way the model gets a tool error saying what kind of secret was found and where, never the secret itself
 - One JSON log line per request: who, which tool, how long, and the result (`ok`, `tool_error`, `denied`, `secret_blocked`, `timeout`, `cancelled`, `error`). Only argument names are logged, never values
 - Runs on Kubernetes (kind) behind APISIX
+- HTTPS only between AI apps and APISIX, with a three-level certificate chain (root CA, intermediate CA, server certificate for `mcp.local`). Plain HTTP is turned off
 - Only APISIX can reach the gateway inside the cluster (NetworkPolicy)
 - mTLS between APISIX and the gateway with [Istio](https://istio.io) sidecars. Istio issues the certificates and renews them every 24h. The gateway only accepts mTLS (`PeerAuthentication` STRICT), and only APISIX's own service account may call it (`AuthorizationPolicy`). A Pod that fakes `X-Consumer-Username` gets its connection reset without a sidecar, or `403` with the wrong identity
 - Rejects requests from browsers on kind (any request with an `Origin` header gets `403`), which blocks DNS rebinding attacks. Locally, pages on `localhost` such as the MCP Inspector are still allowed
@@ -72,12 +73,35 @@ helm install apisix apisix/apisix --version 3.1.0 \
 for u in alice bob; do
   kubectl create secret generic $u-key -n mcp --from-literal=key="mcpgw_$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
 done
+# HTTPS certificate for mcp.local: root CA -> intermediate CA -> server certificate
+mkdir -p certs/https && cd certs/https
+openssl req -x509 -newkey rsa:2048 -noenc -days 3650 -subj "/CN=mini-mcp-gateway Root CA" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:1" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -keyout root.key -out root.crt
+openssl req -newkey rsa:2048 -noenc -subj "/CN=mini-mcp-gateway Intermediate CA" -keyout intermediate.key -out intermediate.csr
+printf "basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n" > intermediate.ext
+openssl x509 -req -in intermediate.csr -CA root.crt -CAkey root.key -CAcreateserial -days 1825 -extfile intermediate.ext -out intermediate.crt
+openssl req -newkey rsa:2048 -noenc -subj "/CN=mcp.local" -keyout server.key -out server.csr
+printf "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:mcp.local\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n" > server.ext
+openssl x509 -req -in server.csr -CA intermediate.crt -CAkey intermediate.key -CAcreateserial -days 365 -extfile server.ext -out server.crt
+# APISIX sends the server certificate plus the intermediate; clients already have the root
+cat server.crt intermediate.crt > fullchain.crt
+rm ./*.csr ./*.ext && cd ../..
+kubectl create secret tls mcp-local-tls -n mcp --cert=certs/https/fullchain.crt --key=certs/https/server.key
+
 kubectl apply -f k8s/apisix-route.yaml
 
-kubectl port-forward -n ingress-apisix svc/apisix-gateway 9080:80
+kubectl port-forward -n ingress-apisix svc/apisix-gateway 9443:443
 ```
 
-Connect to `http://127.0.0.1:9080/mcp` with the header `apikey: <alice's key>`:
+Connect to `https://mcp.local:9443/mcp` with the header `apikey: <alice's key>`. The name matters: APISIX picks the certificate by the name the client asks for (SNI), so connecting by IP fails. Clients must also trust `certs/https/root.crt`:
+
+```bash
+curl --cacert certs/https/root.crt --resolve mcp.local:9443:127.0.0.1 https://mcp.local:9443/mcp ...
+```
+
+For other clients, add `127.0.0.1 mcp.local` to `/etc/hosts` and point them at the root certificate (`NODE_EXTRA_CA_CERTS` for Node, such as the MCP Inspector; `SSL_CERT_FILE` for Python). Don't add it to the system keychain: its key is not password-protected.
+
 
 | User | Role | Can use |
 |---|---|---|

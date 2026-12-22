@@ -7,3 +7,10 @@ podLabels:
 podAnnotations:
   # Clients outside the mesh reach APISIX directly; only APISIX's outgoing calls go through Envoy.
   traffic.sidecar.istio.io/includeInboundPorts: ""
+apisix:
+  ssl:
+    enabled: true
+service:
+  # Only HTTPS from outside, so API keys never cross the wire in plain text.
+  http:
+    enabled: false

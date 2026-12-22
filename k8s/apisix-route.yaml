@@ -71,3 +71,18 @@ spec:
     keyAuth:
       secretRef:
         name: bob-key
+---
+apiVersion: apisix.apache.org/v2
+kind: ApisixTls
+metadata:
+  name: mcp-local
+  namespace: mcp
+spec:
+  ingressClassName: apisix
+  # Chosen by SNI, so clients must connect by this name, not by IP.
+  hosts:
+    - mcp.local
+  # fullchain.crt + server.key, created outside this repo (see README).
+  secret:
+    name: mcp-local-tls
+    namespace: mcp
