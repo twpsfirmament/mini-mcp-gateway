@@ -73,7 +73,7 @@ helm install apisix apisix/apisix --version 3.1.0 \
 for u in alice bob; do
   kubectl create secret generic $u-key -n mcp --from-literal=key="mcpgw_$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
 done
-# HTTPS certificate for mcp.local: root CA -> intermediate CA -> server certificate
+# HTTPS certificate for mcp.local (and the APISIX Service name, for in-cluster clients such as k6): root CA -> intermediate CA -> server certificate
 mkdir -p certs/https && cd certs/https
 openssl req -x509 -newkey rsa:2048 -noenc -days 3650 -subj "/CN=mini-mcp-gateway Root CA" \
   -addext "basicConstraints=critical,CA:TRUE,pathlen:1" -addext "keyUsage=critical,keyCertSign,cRLSign" \
@@ -82,7 +82,7 @@ openssl req -newkey rsa:2048 -noenc -subj "/CN=mini-mcp-gateway Intermediate CA"
 printf "basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n" > intermediate.ext
 openssl x509 -req -in intermediate.csr -CA root.crt -CAkey root.key -CAcreateserial -days 1825 -extfile intermediate.ext -out intermediate.crt
 openssl req -newkey rsa:2048 -noenc -subj "/CN=mcp.local" -keyout server.key -out server.csr
-printf "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:mcp.local\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n" > server.ext
+printf "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:mcp.local,DNS:apisix-gateway.ingress-apisix.svc.cluster.local\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n" > server.ext
 openssl x509 -req -in server.csr -CA intermediate.crt -CAkey intermediate.key -CAcreateserial -days 365 -extfile server.ext -out server.crt
 # APISIX sends the server certificate plus the intermediate; clients already have the root
 cat server.crt intermediate.crt > fullchain.crt
@@ -119,20 +119,20 @@ kubectl rollout restart deploy/mcp-gateway -n mcp
 
 ## Load test
 
-k6 calls `calc__add` in a loop through APISIX. VU is the number of virtual users, each sending its next request as soon as the last one returns.
+k6 calls `calc__add` in a loop through APISIX over HTTPS. VU is the number of virtual users, each sending its next request as soon as the last one returns.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/k6-istio-dark.svg">
-  <img alt="Istio mTLS vs no mTLS: at 1 VU, 24% fewer requests per second and 0.76 ms more average latency; at 10 VU, 8% fewer requests per second and 1.1 ms more" src="docs/k6-istio-light.svg">
+  <img alt="Istio mTLS vs no mTLS, over HTTPS: at 1 VU, 25% fewer requests per second and 0.8 ms more average latency; at 10 VU, 14% fewer requests per second and 2.6 ms more" src="docs/k6-istio-light.svg">
 </picture>
 
 | Path | 1 VU: req/s, avg, p95 | 10 VU: req/s, avg, p95 |
 |---|---|---|
-| Through APISIX, no mTLS | 419, 2.30 ms, 3.6 ms | 742, 13.4 ms, 20.0 ms |
-| Through APISIX + Istio mTLS | 317, 3.06 ms, 4.9 ms | 686, 14.5 ms, 21.6 ms |
+| HTTPS to APISIX, no mTLS | 400, 2.42 ms, 3.8 ms | 676, 14.6 ms, 24.1 ms |
+| HTTPS to APISIX + Istio mTLS | 299, 3.24 ms, 5.6 ms | 580, 17.2 ms, 31.6 ms |
 
-- At 1 VU nothing waits in a queue, so the cost of each hop shows up directly: the two Istio sidecars add about 0.76 ms per request.
-- At 10 VU throughput levels off around 700 req/s, most likely because the gateway is a single Python process. Istio lowers it by about 8%.
+- At 1 VU nothing waits in a queue, so the cost of each hop shows up directly: the two Istio sidecars add about 0.8 ms per request.
+- At 10 VU throughput levels off below 700 req/s, most likely because the gateway is a single Python process. Istio lowers it by about 14%. One of the four Istio runs at 10 VU was slow (497 req/s, the others 594 to 633); without it the drop is about 10%.
 - Measured in one session on single-node kind (8 CPUs), with k6 in the same cluster, so k6, APISIX and the gateway share the CPUs. Order: Istio, then no mTLS, then Istio again. Each run lasted 30 seconds after a 60-second warm-up. The no-mTLS row averages two runs; the Istio row averages both Istio rounds (four runs). "No mTLS" is the same setup with the sidecars removed.
 
 ## Files

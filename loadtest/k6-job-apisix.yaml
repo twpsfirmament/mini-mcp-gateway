@@ -15,7 +15,9 @@ spec:
           args: ["run", "/scripts/calc_add.js"]
           env:
             - name: TARGET_URL
-              value: http://apisix-gateway.ingress-apisix.svc.cluster.local/mcp
+              value: https://apisix-gateway.ingress-apisix.svc.cluster.local/mcp
+            - name: SSL_CERT_FILE
+              value: /certs/root.crt
             - name: VUS
               value: "1"
             - name: DURATION
@@ -29,7 +31,12 @@ spec:
           volumeMounts:
             - name: script
               mountPath: /scripts
+            - name: ca
+              mountPath: /certs
       volumes:
         - name: script
           configMap:
             name: k6-script
+        - name: ca
+          configMap:
+            name: k6-ca

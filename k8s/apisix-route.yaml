@@ -79,9 +79,11 @@ metadata:
   namespace: mcp
 spec:
   ingressClassName: apisix
-  # Chosen by SNI, so clients must connect by this name, not by IP.
+  # Chosen by SNI, so clients must connect by one of these names, not by IP.
+  # The Service name is for in-cluster clients such as the k6 Job.
   hosts:
     - mcp.local
+    - apisix-gateway.ingress-apisix.svc.cluster.local
   # fullchain.crt + server.key, created outside this repo (see README).
   secret:
     name: mcp-local-tls
